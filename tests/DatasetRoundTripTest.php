@@ -230,4 +230,37 @@ class DatasetRoundTripTest extends TestCase
             [null],
         ], $actual->rows());
     }
+
+    public function testWeightIndexCountsStringSlotsAndIgnoresStaleDictionaryIndex(): void
+    {
+        $numeric = new VariableFormat(Variable::FORMAT_TYPE_F, 8, 2);
+        $string = static fn(int $width): VariableMetadata => new VariableMetadata(
+            name: 'text' . $width,
+            type: VariableType::STRING,
+            width: $width,
+            printFormat: new VariableFormat(Variable::FORMAT_TYPE_A, min($width, 255)),
+            writeFormat: new VariableFormat(Variable::FORMAT_TYPE_A, min($width, 255)),
+        );
+        $source = new Dataset(
+            dictionary: new VariableDictionary([
+                $string(20),
+                $string(300),
+                // Logical ordinal, not the physical slot: the writer must not trust it.
+                new VariableMetadata('weight', VariableType::NUMERIC, 0, $numeric, $numeric, dictionaryIndex: 3),
+            ]),
+            rows: [['abc', 'long', 1.5]],
+            metadata: new FileMetadata(weightVariableName: 'weight'),
+        );
+
+        $buffer = (new Writer($source))->getBuffer();
+        $buffer->rewind();
+
+        $reader = Reader::fromString($buffer->getStream());
+        $actual = $reader->readDataset();
+
+        // 20 bytes take 3 slots, 300 bytes take 32 + 6 slots, so the weight is slot 42.
+        self::assertSame(42, $reader->header->weightIndex);
+        self::assertSame('weight', $actual->metadata->weightVariableName);
+        self::assertSame([['abc', 'long', 1.5]], $actual->rows());
+    }
 }

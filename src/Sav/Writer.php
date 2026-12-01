@@ -506,11 +506,15 @@ class Writer
 
         $weightIndex = 0;
         if (null !== $dataset->metadata->weightVariableName) {
-            foreach ($dataset->variables() as $index => $variable) {
+            // SPSS stores the weight as the 1-based 8-byte slot of the written dictionary, so
+            // count slots here; dictionaryIndex describes the source file and may be stale.
+            $slot = 1;
+            foreach ($dataset->variables() as $variable) {
                 if ($variable->name === $dataset->metadata->weightVariableName) {
-                    $weightIndex = $variable->dictionaryIndex ?? ($index + 1);
+                    $weightIndex = $slot;
                     break;
                 }
+                $slot += VariableType::STRING === $variable->type ? Utils::widthToOcts($variable->width) : 1;
             }
             if (0 === $weightIndex) {
                 throw new \InvalidArgumentException(sprintf(

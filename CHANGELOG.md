@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.2.1 (2026-12-01)
+
+- Fixed the weight variable index written by `Writer` for typed datasets. SPSS expects the 1-based 8-byte slot of the weight variable, but the writer used `VariableMetadata::$dictionaryIndex` or the logical position, so a weight placed after a string wider than 8 bytes pointed at the wrong slot and was lost on reading. The writer now counts slots from the written dictionary and no longer reads `dictionaryIndex` for this.
+- No runtime API changes.
+
 ## 3.2.0 (2026-11-09)
 
 - Restored PHP 8.3 support. The minimum had been raised to 8.4.1 with the v3 tooling update, but the library only used three PHP 8.4 constructs (`new` without parentheses in two places and `array_all()`); these are replaced with PHP 8.3 equivalents without behaviour changes.
