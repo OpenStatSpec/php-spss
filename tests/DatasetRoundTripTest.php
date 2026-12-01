@@ -244,11 +244,12 @@ class DatasetRoundTripTest extends TestCase
         $source = new Dataset(
             dictionary: new VariableDictionary([
                 $string(20),
+                new VariableMetadata('count', VariableType::NUMERIC, 0, $numeric, $numeric),
                 $string(300),
                 // Logical ordinal, not the physical slot: the writer must not trust it.
-                new VariableMetadata('weight', VariableType::NUMERIC, 0, $numeric, $numeric, dictionaryIndex: 3),
+                new VariableMetadata('weight', VariableType::NUMERIC, 0, $numeric, $numeric, dictionaryIndex: 4),
             ]),
-            rows: [['abc', 'long', 1.5]],
+            rows: [['abc', 2.0, 'long', 1.5]],
             metadata: new FileMetadata(weightVariableName: 'weight'),
         );
 
@@ -258,9 +259,26 @@ class DatasetRoundTripTest extends TestCase
         $reader = Reader::fromString($buffer->getStream());
         $actual = $reader->readDataset();
 
-        // 20 bytes take 3 slots, 300 bytes take 32 + 6 slots, so the weight is slot 42.
-        self::assertSame(42, $reader->header->weightIndex);
+        // 20 bytes take 3 slots, a number 1, 300 bytes 32 + 6, so the weight is slot 43.
+        self::assertSame(43, $reader->header->weightIndex);
         self::assertSame('weight', $actual->metadata->weightVariableName);
-        self::assertSame([['abc', 'long', 1.5]], $actual->rows());
+        self::assertSame([['abc', 2.0, 'long', 1.5]], $actual->rows());
+    }
+
+    public function testWriterRejectsWeightVariableMissingFromDictionary(): void
+    {
+        $numeric = new VariableFormat(Variable::FORMAT_TYPE_F, 8, 2);
+        $source = new Dataset(
+            dictionary: new VariableDictionary([
+                new VariableMetadata('count', VariableType::NUMERIC, 0, $numeric, $numeric),
+            ]),
+            rows: [[1.0]],
+            metadata: new FileMetadata(weightVariableName: 'weight'),
+        );
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Weight variable "weight" is not present in the dictionary.');
+
+        new Writer($source);
     }
 }
